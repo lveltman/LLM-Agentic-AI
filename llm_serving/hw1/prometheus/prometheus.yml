@@ -1,0 +1,24 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "llm-load-balancer"
+    static_configs:
+      - targets: ["load-balancer:8000"]
+    metrics_path: "/metrics"
+
+  - job_name: "mock-provider-1"
+    static_configs:
+      - targets: ["mock-provider-1:8001"]
+    metrics_path: "/metrics"
+
+  - job_name: "mock-provider-2"
+    static_configs:
+      - targets: ["mock-provider-2:8002"]
+    metrics_path: "/metrics"
+
+  - job_name: "mock-provider-3"
+    static_configs:
+      - targets: ["mock-provider-3:8003"]
+    metrics_path: "/metrics"

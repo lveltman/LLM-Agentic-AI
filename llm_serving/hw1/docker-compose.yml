@@ -1,0 +1,136 @@
+version: "3.9"
+
+services:
+
+  # ── Mock LLM Providers ────────────────────────────────────────────────────
+  # Three independent mock providers. provider-1 and provider-2 both serve
+  # mock-gpt-3.5 and mock-gpt-4, enabling round-robin demonstration.
+  # provider-3 serves mock-claude-3 exclusively.
+
+  mock-provider-1:
+    build: ./mock-provider
+    environment:
+      - PROVIDER_NAME=mock-provider-1
+      - SUPPORTED_MODELS=mock-gpt-3.5,mock-gpt-4
+      - BASE_LATENCY=0.2
+      - LATENCY_JITTER=0.15
+      - ERROR_RATE=0.02
+      - PORT=8001
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8001/health').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  mock-provider-2:
+    build: ./mock-provider
+    environment:
+      - PROVIDER_NAME=mock-provider-2
+      - SUPPORTED_MODELS=mock-gpt-3.5,mock-gpt-4
+      - BASE_LATENCY=0.5
+      - LATENCY_JITTER=0.3
+      - ERROR_RATE=0.0
+      - PORT=8002
+    ports:
+      - "8002:8002"
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8002/health').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  mock-provider-3:
+    build: ./mock-provider
+    environment:
+      - PROVIDER_NAME=mock-provider-3
+      - SUPPORTED_MODELS=mock-claude-3
+      - BASE_LATENCY=0.8
+      - LATENCY_JITTER=0.4
+      - ERROR_RATE=0.05
+      - PORT=8003
+    ports:
+      - "8003:8003"
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8003/health').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ── Load Balancer ─────────────────────────────────────────────────────────
+
+  load-balancer:
+    build: ./load-balancer
+    ports:
+      - "8000:8000"
+    environment:
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - PROVIDER_1_URL=http://mock-provider-1:8001
+      - PROVIDER_2_URL=http://mock-provider-2:8002
+      - PROVIDER_3_URL=http://mock-provider-3:8003
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+    depends_on:
+      mock-provider-1:
+        condition: service_healthy
+      mock-provider-2:
+        condition: service_healthy
+      mock-provider-3:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Monitoring ────────────────────────────────────────────────────────────
+
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      load-balancer:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  prometheus_data:
+  grafana_data:
