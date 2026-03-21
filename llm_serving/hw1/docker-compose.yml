@@ -3,9 +3,6 @@ version: "3.9"
 services:
 
   # ── Mock LLM Providers ────────────────────────────────────────────────────
-  # Three independent mock providers. provider-1 and provider-2 both serve
-  # mock-gpt-3.5 and mock-gpt-4, enabling round-robin demonstration.
-  # provider-3 serves mock-claude-3 exclusively.
 
   mock-provider-1:
     build: ./mock-provider
@@ -61,6 +58,20 @@ services:
       timeout: 5s
       retries: 3
 
+  # ── A2A Agent Registry (hw1_2) ──────────────────────────────────────────────
+
+  agent-registry:
+    build: ./agent-registry
+    ports:
+      - "8010:8010"
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8010/health').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
   # ── Load Balancer ─────────────────────────────────────────────────────────
 
   load-balancer:
@@ -73,12 +84,28 @@ services:
       - PROVIDER_2_URL=http://mock-provider-2:8002
       - PROVIDER_3_URL=http://mock-provider-3:8003
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      # hw1_2 additions
+      - ROUTING_STRATEGY=${ROUTING_STRATEGY:-health_aware}
+      - REGISTRY_URL=http://agent-registry:8010
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - MLFLOW_EXPERIMENT=llm-load-balancer
+      - CB_FAILURE_THRESHOLD=${CB_FAILURE_THRESHOLD:-5}
+      - CB_RECOVERY_TIMEOUT=${CB_RECOVERY_TIMEOUT:-30}
+      - SELECTOR_EMA_ALPHA=${SELECTOR_EMA_ALPHA:-0.2}
+      # hw1_3 additions
+      - API_KEYS=${API_KEYS:-dev-key-1234,test-key-5678}
+      - GUARDRAILS_ENABLED=${GUARDRAILS_ENABLED:-true}
+      - GUARDRAILS_CHECK_PII=${GUARDRAILS_CHECK_PII:-false}
     depends_on:
       mock-provider-1:
         condition: service_healthy
       mock-provider-2:
         condition: service_healthy
       mock-provider-3:
+        condition: service_healthy
+      agent-registry:
+        condition: service_healthy
+      mlflow:
         condition: service_healthy
     restart: on-failure
     healthcheck:
@@ -87,6 +114,29 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # ── MLflow Tracking Server (hw1_2) ──────────────────────────────────────────
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.17.0
+    ports:
+      - "5001:5000"
+    command: >
+      mlflow server
+        --host 0.0.0.0
+        --port 5000
+        --backend-store-uri /mlflow/mlruns
+        --default-artifact-root /mlflow/artifacts
+    volumes:
+      - mlflow_data:/mlflow
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:5000/health').read()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   # ── Monitoring ────────────────────────────────────────────────────────────
 
@@ -134,3 +184,4 @@ services:
 volumes:
   prometheus_data:
   grafana_data:
+  mlflow_data:

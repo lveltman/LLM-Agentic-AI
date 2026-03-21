@@ -22,3 +22,8 @@ scrape_configs:
     static_configs:
       - targets: ["mock-provider-3:8003"]
     metrics_path: "/metrics"
+
+  - job_name: "agent-registry"
+    static_configs:
+      - targets: ["agent-registry:8010"]
+    metrics_path: "/metrics"
