@@ -388,7 +388,7 @@ _cost_counter = None
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _selector, _mlflow_executor
+    global _selector, _agent_router, _mlflow_executor
     global _req_counter, _req_histogram, _active_gauge
     global _ttft_histogram, _tpot_histogram
     global _input_tokens_counter, _output_tokens_counter, _cost_counter
