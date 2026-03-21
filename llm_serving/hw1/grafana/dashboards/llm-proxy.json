@@ -2,7 +2,7 @@
   "title": "LLM Load Balancer",
   "uid": "llm-load-balancer",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "10s",
   "time": { "from": "now-1h", "to": "now" },
   "timezone": "browser",
@@ -24,10 +24,7 @@
         }
       ],
       "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "color": { "mode": "palette-classic" }
-        },
+        "defaults": { "unit": "reqps", "color": { "mode": "palette-classic" } },
         "overrides": []
       },
       "options": {
@@ -57,10 +54,7 @@
         }
       ],
       "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "color": { "mode": "palette-classic" }
-        },
+        "defaults": { "unit": "s", "color": { "mode": "palette-classic" } },
         "overrides": []
       },
       "options": {
@@ -69,11 +63,177 @@
       }
     },
     {
+      "id": 9,
+      "type": "timeseries",
+      "title": "TTFT p50 / p95 (Time to First Token, s)",
+      "description": "How quickly the first token arrives for streaming requests",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "histogram_quantile(0.50, sum(rate(llm_ttft_seconds_bucket[5m])) by (le, provider))",
+          "legendFormat": "p50 {{provider}}",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "histogram_quantile(0.95, sum(rate(llm_ttft_seconds_bucket[5m])) by (le, provider))",
+          "legendFormat": "p95 {{provider}}",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "s", "color": { "mode": "palette-classic" } },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": { "mode": "multi", "sort": "desc" },
+        "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"] }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "TPOT p50 / p95 (Time per Output Token, ms)",
+      "description": "Average inter-token generation latency — lower is faster",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "histogram_quantile(0.50, sum(rate(llm_tpot_ms_bucket[5m])) by (le, provider))",
+          "legendFormat": "p50 {{provider}}",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "histogram_quantile(0.95, sum(rate(llm_tpot_ms_bucket[5m])) by (le, provider))",
+          "legendFormat": "p95 {{provider}}",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "ms", "color": { "mode": "palette-classic" } },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": { "mode": "multi", "sort": "desc" },
+        "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"] }
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Token Throughput (tokens/s)",
+      "description": "Input and output token rates across all providers",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum(rate(llm_input_tokens_total[1m])) by (model)",
+          "legendFormat": "input {{model}}",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum(rate(llm_output_tokens_total[1m])) by (model)",
+          "legendFormat": "output {{model}}",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "color": { "mode": "palette-classic" } },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": { "mode": "multi", "sort": "desc" },
+        "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "sum"] }
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Estimated Cost Rate (USD/s)",
+      "description": "Streaming cost accumulation per provider based on token prices",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum(rate(llm_cost_usd_total[5m])) by (provider)",
+          "legendFormat": "{{provider}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "color": { "mode": "palette-classic" },
+          "decimals": 8
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": { "mode": "multi", "sort": "desc" },
+        "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "sum"] }
+      }
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Circuit Breaker State per Provider",
+      "description": "0 = CLOSED (healthy), 1 = HALF-OPEN (recovering), 2 = OPEN (unhealthy)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "llm_circuit_breaker_state",
+          "legendFormat": "{{provider}}",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": { "index": 0, "text": "CLOSED", "color": "green" },
+                "1": { "index": 1, "text": "HALF-OPEN", "color": "yellow" },
+                "2": { "index": 2, "text": "OPEN", "color": "red" }
+              }
+            }
+          ],
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 1 },
+              { "color": "red", "value": 2 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "horizontal"
+      }
+    },
+    {
       "id": 3,
       "type": "bargauge",
       "title": "Traffic Distribution by Provider (last 1 h)",
-      "description": "Weighted round-robin effect: mock-provider-1 should receive ~2× more mock-gpt-3.5 traffic",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
+      "description": "Total requests per provider — shows routing strategy effect",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         {
@@ -89,9 +249,7 @@
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
-            "steps": [
-              { "color": "blue", "value": null }
-            ]
+            "steps": [{ "color": "blue", "value": null }]
           }
         },
         "overrides": []
@@ -107,8 +265,7 @@
       "id": 4,
       "type": "stat",
       "title": "Active Requests",
-      "description": "Currently in-flight requests across all providers",
-      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 8 },
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 32 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         {
@@ -144,8 +301,7 @@
       "id": 5,
       "type": "gauge",
       "title": "CPU Usage (%)",
-      "description": "Load balancer process CPU usage",
-      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 8 },
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 32 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         {
@@ -182,8 +338,7 @@
       "id": 6,
       "type": "timeseries",
       "title": "Error Rate (5xx responses/s)",
-      "description": "Rate of upstream errors split by provider",
-      "gridPos": { "h": 4, "w": 8, "x": 16, "y": 8 },
+      "gridPos": { "h": 4, "w": 8, "x": 8, "y": 32 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         {
@@ -209,8 +364,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "Response Status Code Breakdown",
-      "description": "All requests split by HTTP status code",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "gridPos": { "h": 8, "w": 12, "x": 16, "y": 32 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         {
@@ -221,10 +375,7 @@
         }
       ],
       "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "color": { "mode": "palette-classic" }
-        },
+        "defaults": { "unit": "reqps", "color": { "mode": "palette-classic" } },
         "overrides": []
       },
       "options": {
@@ -236,8 +387,7 @@
       "id": 8,
       "type": "timeseries",
       "title": "Memory Usage (MB)",
-      "description": "Load balancer RSS memory",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 40 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         {
